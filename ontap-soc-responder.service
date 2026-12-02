@@ -1,0 +1,19 @@
+[Unit]
+Description=ONTAP ransomware alerts to Mattermost (ontap-soc-responder)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ontap-soc
+Group=ontap-soc
+EnvironmentFile=/etc/ontap-soc-responder/responder.env
+ExecStart=/opt/ontap-soc-responder/venv/bin/python -u /opt/ontap-soc-responder/ontap-soc-responder.py
+StateDirectory=ontap-soc-responder
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

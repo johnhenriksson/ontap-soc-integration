@@ -1,0 +1,27 @@
+# ONTAP side of ontap-soc-integration. Replace svm_files, projects, cluster1, host names and the secret.
+# Run as a cluster administrator.
+
+# 1. ARP and snapshots on the volume
+volume modify -vserver svm_files -volume projects -snapshot-policy default
+security anti-ransomware volume enable -vserver svm_files -volume projects
+
+# 2. Limited account for the responder (REST only)
+security login role create -role soc_responder -cmddirname "volume" -access readonly -query "-vserver svm_files"
+security login role create -role soc_responder -cmddirname "volume snapshot" -access all -query "-vserver svm_files"
+security login role create -role soc_responder -cmddirname "security anti-ransomware volume" -access all -query "-vserver svm_files"
+security login role create -role soc_responder -cmddirname "vserver cifs share" -access readonly -query "-vserver svm_files"
+security login role create -role soc_responder -cmddirname "vserver cifs share access-control" -access all -query "-vserver svm_files"
+security login role create -role soc_responder -cmddirname "vserver cifs session" -access all -query "-vserver svm_files"
+security login create -user-or-group-name soc_responder -application http -authentication-method password -role soc_responder
+
+# 3. EMS: filter, syslog to Wazuh, HTTPS webhook to the responder
+event filter create -filter-name soc-ransomware
+event filter rule add -filter-name soc-ransomware -type include -message-name *arw*
+event filter rule add -filter-name soc-ransomware -type include -message-name app.log.notice
+event notification destination create -name soc-siem -syslog wazuh.example.com -syslog-port 514 -syslog-transport tcp-unencrypted -syslog-message-format rfc-5424
+security certificate install -type server-ca -vserver cluster1
+event notification destination create -name soc-responder -rest-api-url https://soc-responder.example.com:8443/ems/<RESPONDER_SECRET>
+event notification create -filter-name soc-ransomware -destinations soc-siem,soc-responder
+
+# 4. Audit log to Wazuh
+cluster log-forwarding create -destination wazuh.example.com -port 514 -protocol tcp-unencrypted -facility user

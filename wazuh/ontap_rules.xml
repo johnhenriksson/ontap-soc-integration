@@ -1,0 +1,59 @@
+<!--
+  NetApp ONTAP rules for Wazuh. Copy to /var/ossec/etc/rules/ on the Wazuh manager, owner wazuh:wazuh,
+  then restart the manager. IDs 100500-100521 are in the local range; change them if they clash with yours.
+-->
+<group name="netapp,ontap,">
+
+  <!-- Any ONTAP EMS event that reaches Wazuh -->
+  <rule id="100500" level="3">
+    <decoded_as>netapp-ontap</decoded_as>
+    <description>NetApp ONTAP event $(ontap.event)</description>
+  </rule>
+
+  <!-- Wazuh's generic syslog rule 1002 ("Unknown problem somewhere in the system") claims any line with words
+       such as "attack" or "error" first. Take ONTAP's lines back from it. -->
+  <rule id="100501" level="3">
+    <if_sid>1002</if_sid>
+    <decoded_as>netapp-ontap</decoded_as>
+    <description>NetApp ONTAP event $(ontap.event)</description>
+  </rule>
+
+  <!-- Autonomous Ransomware Protection state changes (arw.*) -->
+  <rule id="100505" level="5">
+    <if_sid>100500,100501</if_sid>
+    <field name="ontap.event" type="pcre2">^arw\.</field>
+    <description>NetApp ONTAP ransomware protection: $(ontap.event)</description>
+    <group>ransomware,</group>
+  </rule>
+
+  <!-- ARP saw an attack on a volume -->
+  <rule id="100510" level="14">
+    <if_sid>100500,100501</if_sid>
+    <field name="ontap.event" type="pcre2">^callhome\.arw\.activity\.seen$</field>
+    <description>Ransomware activity detected by ONTAP on volume $(ontap.volume) (storage VM $(ontap.svm))</description>
+    <mitre><id>T1486</id></mitre>
+    <group>ransomware,</group>
+  </rule>
+
+  <!-- Every change made through the ONTAP CLI or REST API -->
+  <rule id="100520" level="2">
+    <decoded_as>netapp-ontap-audit</decoded_as>
+    <description>ONTAP audit: $(ontap.user) ran $(ontap.command)</description>
+  </rule>
+
+  <rule id="100519" level="2">
+    <if_sid>1002</if_sid>
+    <decoded_as>netapp-ontap-audit</decoded_as>
+    <description>ONTAP audit: $(ontap.user) ran $(ontap.command)</description>
+  </rule>
+
+  <!-- Changes made by the responder account (rename soc_responder if yours differs) -->
+  <rule id="100521" level="8">
+    <if_sid>100519,100520</if_sid>
+    <field name="ontap.user">^soc_responder$</field>
+    <field name="ontap.command" type="pcre2" negate="yes">^(Logging (in|out)|set |rows )</field>
+    <field name="ontap.result" type="pcre2" negate="yes">^Pending</field>
+    <description>SOC playbook action on ONTAP: $(ontap.command) ($(ontap.result))</description>
+    <group>ransomware,soc_response,</group>
+  </rule>
+</group>

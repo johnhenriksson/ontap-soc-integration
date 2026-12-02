@@ -1,0 +1,37 @@
+<!--
+  NetApp ONTAP decoders for Wazuh (tested with Wazuh 4.14 and ONTAP 9.19).
+  Copy to /var/ossec/etc/decoders/ on the Wazuh manager, owner wazuh:wazuh, then restart the manager.
+
+  1) EMS events, sent by an ONTAP syslog notification destination with -syslog-message-format rfc-5424:
+     1 2026-12-01T10:47:23+00:00 cluster1-01 mgwd - callhome.arw.activity.seen - Call home for ARW ... Volume: "projects" ... Vserver: "svm_files"
+-->
+<decoder name="netapp-ontap">
+  <prematch type="pcre2">^1 \S+ \S+ \S+ - [a-z][\w.]+ - </prematch>
+</decoder>
+
+<decoder name="netapp-ontap-fields">
+  <parent>netapp-ontap</parent>
+  <regex type="pcre2">^1 \S+ (\S+) (\S+) - ([\w.]+) - (.*)$</regex>
+  <order>ontap.node, ontap.process, ontap.event, ontap.message</order>
+</decoder>
+
+<decoder name="netapp-ontap-fields">
+  <parent>netapp-ontap</parent>
+  <regex type="pcre2">Volume: "([^"]+)".*Vserver: "([^"]+)"</regex>
+  <order>ontap.volume, ontap.svm</order>
+</decoder>
+
+<!--
+  2) ONTAP command and REST audit log, sent by `cluster log-forwarding create`:
+     cluster1-01: cluster1-01: 00000001.001f4995 0241050f Wed Dec 02 2026 08:04:27 +00:00 [kern_audit:info:6206] 8503e80000011a46 :: cluster1:http :: 192.0.2.50:52584 :: cluster1:soc_responder:soc_responder :: POST /api/private/cli/volume/snapshot/restore : {...} :: Success:
+-->
+<decoder name="netapp-ontap-audit">
+  <program_name type="pcre2">^\S+$</program_name>
+  <prematch type="pcre2">\[kern_audit:\w+:\d+\] </prematch>
+</decoder>
+
+<decoder name="netapp-ontap-audit-fields">
+  <parent>netapp-ontap-audit</parent>
+  <regex type="pcre2">\[kern_audit:\w+:\d+\] \S+ :: \S+:(\w+) :: (\S+):\d+ :: \S+:(\S+):\S+ :: (.+) :: (.+)$</regex>
+  <order>ontap.app, srcip, ontap.user, ontap.command, ontap.result</order>
+</decoder>
